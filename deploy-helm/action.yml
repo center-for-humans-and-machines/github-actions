@@ -81,27 +81,31 @@ runs:
           exit 1
         fi
 
+        # Only the runner's user may read the file; the last step deletes it.
+        umask 077
+        kubeconfig="${RUNNER_TEMP}/kubeconfig"
+
         # Support both base64-encoded kubeconfig and raw YAML kubeconfig.
-        if ! printf "%s" "${KUBECONFIG_INPUT}" | base64 -d > kubeconfig 2>/dev/null; then
-          printf "%s" "${KUBECONFIG_INPUT}" > kubeconfig
+        if ! printf "%s" "${KUBECONFIG_INPUT}" | base64 -d > "${kubeconfig}" 2>/dev/null; then
+          printf "%s" "${KUBECONFIG_INPUT}" > "${kubeconfig}"
         fi
 
-        if [[ ! -s kubeconfig ]]; then
+        if [[ ! -s "${kubeconfig}" ]]; then
           echo "Generated kubeconfig file is empty." >&2
           exit 1
         fi
 
-        if ! grep -q '^apiVersion:' kubeconfig; then
+        if ! grep -q '^apiVersion:' "${kubeconfig}"; then
           echo "Generated kubeconfig does not look valid (missing apiVersion)." >&2
           exit 1
         fi
 
-        if grep -Eq 'server:[[:space:]]*https?://(localhost|127\.0\.0\.1|0\.0\.0\.0)(:[0-9]+)?([[:space:]]|$)' kubeconfig; then
+        if grep -Eq 'server:[[:space:]]*https?://(localhost|127\.0\.0\.1|0\.0\.0\.0)(:[0-9]+)?([[:space:]]|$)' "${kubeconfig}"; then
           echo "Kubeconfig points to localhost. Check KUBECONFIG cluster server." >&2
           exit 1
         fi
 
-        chmod 400 kubeconfig
+        chmod 400 "${kubeconfig}"
 
     # The releases were installed with Helm 3; moving to Helm 4 is a separate
     # change.
@@ -143,7 +147,7 @@ runs:
 
         # Helm lists the release only while it is pending-install,
         # pending-upgrade or pending-rollback. A cluster error stops here.
-        list_pending=(helm list --namespace "${NAMESPACE}" --kubeconfig kubeconfig
+        list_pending=(helm list --namespace "${NAMESPACE}" --kubeconfig "${RUNNER_TEMP}/kubeconfig"
           --pending --filter "^${APP_NAME}\$")
         pending="$("${list_pending[@]}" --short)"
         if [[ -z "${pending}" ]]; then
@@ -221,7 +225,7 @@ runs:
           "${helm_args[@]}" \
           --atomic \
           --timeout "${TIMEOUT}" \
-          --kubeconfig kubeconfig
+          --kubeconfig "${RUNNER_TEMP}/kubeconfig"
 
     - name: Output deployment summary
       shell: bash
@@ -242,3 +246,10 @@ runs:
           fi
           echo
         } >> "$GITHUB_STEP_SUMMARY"
+
+    # Self-hosted runners keep files between jobs, so delete it also when the
+    # deploy fails or is cancelled.
+    - name: Remove kubeconfig
+      if: always()
+      shell: bash
+      run: rm -f "${RUNNER_TEMP}/kubeconfig"
