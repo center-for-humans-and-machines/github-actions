@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `deploy-helm`: delete the kubeconfig after the deploy, also when it fails
+  or is cancelled, and keep it in the runner's temporary folder, readable
+  only by the runner's user. Before, it stayed in the job's workspace
+  (BAN-1642).
+
 ## [1.1.0] - 2026-11-02
 
 ### Added
